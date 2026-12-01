@@ -73,6 +73,9 @@ svg.f{fill:currentColor;stroke:none}
 .grid{display:grid;gap:22px;padding:0 0 8px}
 @media (min-width:700px){.grid{grid-template-columns:repeat(2,1fr);padding:0 14px;gap:26px 16px}}
 @media (min-width:1100px){.grid{grid-template-columns:repeat(3,1fr)}}
+.grid>.shelf{grid-column:1/-1;min-width:0}
+.grid>.shelf .sec{margin-top:0}
+@media (min-width:700px){.grid>.shelf{margin:0 -14px}}
 .card{cursor:pointer}
 .thumb{position:relative;aspect-ratio:16/9;background:var(--raise);overflow:hidden}
 @media (min-width:700px){.thumb{border-radius:12px}}
@@ -96,7 +99,7 @@ svg.f{fill:currentColor;stroke:none}
 .row-card .txt p{font-size:12.5px}
 .row-card.now{background:var(--raise)}
 
-.hscroll{display:flex;gap:12px;overflow-x:auto;padding:0 14px 6px;scroll-snap-type:x mandatory;scrollbar-width:none}
+.hscroll{display:flex;gap:12px;overflow-x:auto;padding:0 14px 6px;scroll-padding:0 14px;scroll-snap-type:x mandatory;scrollbar-width:none}
 .hscroll::-webkit-scrollbar{display:none}
 .hcard{width:168px;flex:none;scroll-snap-align:start;cursor:pointer}
 .hcard .thumb{border-radius:10px}
@@ -447,7 +450,20 @@ const subOf=id=>S.subs.find(s=>s.id===id);
 
 /* ---------- API ---------- */
 function quotaDay(){return new Date().toLocaleDateString('en-CA',{timeZone:'America/Los_Angeles'})}
-function addQuota(n){const d=quotaDay();if(S.quota.day!==d)S.quota={day:d,used:0};S.quota.used+=n;save('quota')}
+let quotaPending=0;
+function addQuota(n){const d=quotaDay();if(S.quota.day!==d)S.quota={day:d,used:0};S.quota.used+=n;save('quota');quotaPending+=n;clearTimeout(addQuota.t);addQuota.t=setTimeout(syncQuota,3000)}
+async function syncQuota(){
+  if(!S.key)return;
+  const add=quotaPending;quotaPending=0;
+  try{
+    const h=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(S.key)));
+    const k=[...h.slice(0,8)].map(b=>b.toString(16).padStart(2,'0')).join('');
+    const r=await fetch('/api/quota',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({k,day:quotaDay(),add})});
+    const j=await r.json();if(!r.ok||typeof j.used!=='number')throw 0;
+    S.quota={day:quotaDay(),used:j.used+quotaPending};save('quota');
+    const el=$('#quotaTxt');if(el)el.textContent=S.quota.used.toLocaleString();
+  }catch(e){quotaPending+=add}
+}
 class ApiError extends Error{}
 async function api(ep,params,cost=1){
   if(!S.key)throw new ApiError('설정에서 API 키를 먼저 넣으세요.');
@@ -520,7 +536,8 @@ const topLayer=()=>layers[layers.length-1]?.name;
 
 /* ---------- app state ---------- */
 let tab='home',chView=null,chip='all',feedShown=20,feedLoading=false,searchQ='',searchLoading=false;
-const L={feed:(LS.get('feed',null)?.items||[]).map(remember).filter(Boolean),search:[],history:[],later:[]};
+const L={feed:(LS.get('feed',null)?.items||[]).map(remember).filter(Boolean),search:[],history:[],later:[],
+  popular:(LS.get('extras',null)?.popular||[]).map(remember).filter(Boolean),picks:(LS.get('extras',null)?.picks||[]).map(remember).filter(Boolean)};
 const chCache={};
 const scrollPos={};
 
@@ -598,15 +615,21 @@ function navAnim(kind){
 }
 document.addEventListener('touchstart',()=>{},{passive:true});
 
+function shelfHTML(title,key){
+  const items=L[key].filter(v=>!(S.set.hideShorts&&isShort(v))&&!watched(v.id));
+  return items.length?`<section class="shelf"><h3 class="sec">${title}</h3><div class="hscroll">${items.map(v=>hcardHTML(v,key)).join('')}</div></section>`:'';
+}
 function homeHTML(){
   if(!S.key)return emptyHTML('API 키를 넣어 주세요','설정에 YouTube Data API 키를 넣으면 구독 채널의 새 영상을 불러와요.','설정 열기','go-settings');
   if(!S.subs.length)return emptyHTML('구독 채널을 추가하세요','설정에서 채널 핸들(@이름)이나 채널 주소를 넣으면 여기에 새 영상이 모여요.','채널 추가하기','go-settings');
   if(chip.startsWith('ch:')&&!isSub(chip.slice(3)))chip='all';
   const chips=[['all','전체'],['new','오늘'],['unwatched','안 본 영상'],...S.subs.map(s=>['ch:'+s.id,s.title])];
   const items=filteredFeed(),shown=items.slice(0,feedShown);
+  const cards=shown.map(v=>cardHTML(v,'feedF'));
+  if(chip==='all'){cards.splice(12,0,shelfHTML('자주 보는 채널','picks'));cards.splice(4,0,shelfHTML('인기 급상승','popular'))}
   return `<div class="chips">${chips.map(([k,l])=>`<button class="chip ${chip===k?'on':''}" data-act="chip" data-k="${esc(k)}">${esc(l)}</button>`).join('')}</div>
     ${feedLoading&&!L.feed.length?skeleton():''}
-    <div class="grid" id="feedGrid">${shown.map(v=>cardHTML(v,'feedF')).join('')}</div>
+    <div class="grid" id="feedGrid">${cards.join('')}</div>
     ${items.length>shown.length?'<div class="sentinel" id="sentinel"></div>':''}
     ${!feedLoading&&!items.length&&L.feed.length?'<p class="note">조건에 맞는 영상이 없어요.</p>':''}`;
 }
@@ -660,7 +683,7 @@ function settingsHTML(){
     <div class="btnrow" style="margin-top:8px"><button class="btn" data-act="sync-save">서버에 저장</button>
     <button class="btn ghost" data-act="sync-load">불러오기</button></div></section>
   <section class="set"><h2>데이터</h2>
-    <p>오늘 쓴 API 할당량(추정): ${q.toLocaleString()} / 10,000</p>
+    <p>오늘 쓴 API 할당량(모든 기기 합계, 추정): <span id="quotaTxt">${q.toLocaleString()}</span> / 10,000</p>
     <div class="btnrow"><button class="btn ghost small" data-act="export">백업 복사</button>
     <button class="btn ghost small" data-act="import">파일에서 불러오기</button></div>
     <textarea class="field" id="bakIn" rows="2" style="margin-top:10px" placeholder="복사한 백업을 붙여 넣으세요"></textarea>
@@ -707,6 +730,21 @@ function rememberScroll(){scrollPos[viewKey()]=scrollY}
 function restoreScroll(){const y=scrollPos[viewKey()]||0;requestAnimationFrame(()=>scrollTo(0,y))}
 
 /* ---------- data loading ---------- */
+async function loadExtras(force){
+  const c=LS.get('extras',null);
+  if(!force&&c&&Date.now()-c.at<60*60e3)return;
+  try{
+    const j=await api('videos',{part:'snippet,contentDetails,statistics',chart:'mostPopular',regionCode:'KR',maxResults:20},1);
+    const popular=(j.items||[]).map(x=>{const v=remember({id:x.id});applyVideo(v,x);return v}).filter(v=>v.live!=='upcoming');
+    const cnt={};S.history.forEach(v=>{if(v.channelId&&!isSub(v.channelId))cnt[v.channelId]=(cnt[v.channelId]||0)+1});
+    const top=Object.keys(cnt).filter(id=>cnt[id]>=2).sort((a,b)=>cnt[b]-cnt[a]).slice(0,5);
+    const res=await Promise.all(top.map(id=>api('playlistItems',{part:'snippet,contentDetails',playlistId:'UU'+id.slice(2),maxResults:4},1)
+      .then(k=>(k.items||[]).map(it=>fromPlaylistItem(it,{id})).filter(Boolean)).catch(()=>[])));
+    const picks=(await enrich(res.flat())).filter(v=>v.live!=='upcoming').sort((a,b)=>new Date(b.publishedAt)-new Date(a.publishedAt));
+    L.popular=popular;L.picks=picks;
+    LS.set('extras',{at:Date.now(),popular:popular.map(slim),picks:picks.map(slim)});
+  }catch(e){}
+}
 async function loadFeed(force){
   const cached=LS.get('feed',null);
   if(!force&&cached&&Date.now()-cached.at<20*60e3)return;
@@ -715,12 +753,14 @@ async function loadFeed(force){
   feedLoading=true;setLoading(true);if(tab==='home'&&!chView)render();
   pool.err=null;
   try{
+    const extras=loadExtras(force);
     const res=await pool(S.subs,6,async s=>{
       const j=await api('playlistItems',{part:'snippet,contentDetails',playlistId:s.uploads,maxResults:15},1);
       return (j.items||[]).map(it=>fromPlaylistItem(it,s)).filter(Boolean);
     });
     let items=[...new Map(res.flat().map(v=>[v.id,v])).values()].sort((a,b)=>new Date(b.publishedAt)-new Date(a.publishedAt));
     items=(await enrich(items)).filter(v=>v.live!=='upcoming');
+    await extras;
     if(seq!==loadFeed.seq)return;
     L.feed=items;feedShown=20;
     LS.set('feed',{at:Date.now(),items:items.map(slim)});
@@ -756,6 +796,7 @@ async function switchTab(t){
   if(chView){await popLayer('channel')}
   if(tab===t&&!chView){scrollTo({top:0,behavior:'smooth'});return}
   rememberScroll();tab=t;render();restoreScroll();navAnim('tab');
+  if(t==='settings')syncQuota();
   if(t==='search'&&!searchQ)setTimeout(()=>$('#sq')?.focus(),50);
 }
 async function openChannel(id,title){
@@ -925,7 +966,7 @@ function openVideo(v,ctx,back){
   setPlayIcons(false);paintBar(start,v.duration||0);
   if(mode==='closed'||mode==='mini')expand();
   sheet.scrollTop=0;
-  renderDetails();loadDescription(v);
+  renderDetails();loadDescription(v);loadRelated(v);
   if(!ytReady)pending={id:v.id,start};
   else if(!player)createPlayer(v.id,start);
   else player.loadVideoById({videoId:v.id,startSeconds:start});
@@ -1167,9 +1208,24 @@ function renderDetails(){
     </div>
     <div class="d-ch"><button class="ch-link" data-act="channel" data-ch="${esc(v.channelId)}">${avatarHTML(v.channelId,v.channelTitle)}<b>${esc(v.channelTitle)}</b></button>
       <button class="sub-btn ${sub?'on':''}" data-act="sub" data-ch="${esc(v.channelId)}">${sub?'구독 중':'구독'}</button></div>
-    <h3 class="sec">다음 동영상</h3><div id="dNext"></div>`;
-  renderNext();
+    <h3 class="sec">다음 동영상</h3><div id="dNext"></div>
+    <h3 class="sec">관련 영상</h3><div id="dRel"></div>`;
+  renderNext();renderRelated();
   if(cur.channelId&&!chCache[cur.channelId]?.items?.length&&S.key&&context.length<6)loadChannel(cur.channelId);
+}
+const relCache=new Map();
+async function loadRelated(v){
+  if(!relCache.has(v.id)){
+    let list=[];
+    try{const j=await (await fetch('/api/related?v='+v.id)).json();if(S.key&&j.ids?.length)list=await enrich(j.ids.slice(0,20).map(id=>remember({id})))}catch(e){}
+    relCache.set(v.id,list.filter(x=>x.live!=='upcoming'));
+  }
+  if(cur===v)renderRelated();
+}
+function renderRelated(){
+  const el=$('#dRel');if(!el||!cur)return;const r=relCache.get(cur.id);
+  L.related=(r||[]).filter(x=>!(S.set.hideShorts&&isShort(x)));
+  el.innerHTML=!r?'<p class="note">불러오는 중…</p>':L.related.length?L.related.map(x=>rowHTML(x,'related')).join(''):'<p class="note">관련 영상이 없어요.</p>';
 }
 function renderNext(){
   const el=$('#dNext');if(!el||!cur)return;
