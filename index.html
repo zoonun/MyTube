@@ -215,7 +215,6 @@ textarea.field{height:auto;padding:10px 12px;resize:vertical;width:100%;margin-b
 .p-fs.p-rot .c-top{padding:10px 18px 0}
 .c-title{flex:1;min-width:0;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0}
 .p-fs .c-title{opacity:1}
-.pill{height:30px;min-width:44px;padding:0 10px;border-radius:15px;background:rgba(0,0,0,.35);font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
 .c-cc.on{color:var(--accent)}
 .c-play{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;background:rgba(0,0,0,.38);display:grid;place-items:center}
 .c-play svg{width:34px;height:34px}
@@ -271,6 +270,9 @@ textarea.field{height:auto;padding:10px 12px;resize:vertical;width:100%;margin-b
 .as-item:active{background:var(--line)}
 .as-item.on{color:var(--accent-ink);font-weight:700}
 .as-item svg{width:21px;height:21px}
+.as-item em{margin-left:auto;font-style:normal;font-size:14px;font-weight:500;color:var(--muted)}
+.p-fs .as-panel{max-height:calc(100% - 16px - env(safe-area-inset-bottom))}
+.p-fs.p-rot .as-panel{bottom:8px;max-height:calc(100% - 16px)}
 .toast{position:fixed;left:50%;bottom:calc(var(--tab) + env(safe-area-inset-bottom) + 16px);transform:translate(-50%,10px);z-index:300;background:var(--text);color:var(--bg);
   padding:10px 16px;border-radius:12px;font-size:14px;font-weight:560;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;max-width:calc(100% - 32px);text-align:center}
 .toast.show{opacity:1;transform:translate(-50%,0)}
@@ -298,8 +300,8 @@ body.has-mini .toast{bottom:calc(var(--tab) + env(safe-area-inset-bottom) + 86px
 .sk-l i{height:13px;border-radius:6px}
 .sk-l i.s{width:55%}
 .p-mini .sheet{touch-action:none}
-.ghost{position:fixed;z-index:39;pointer-events:none;background:var(--bg)}
-.ghost.gm{background:var(--surface);box-shadow:0 6px 24px rgba(0,0,0,.22),0 0 0 1px var(--line)}
+body>.ghost{position:fixed;z-index:39;pointer-events:none;background:var(--bg)}
+body>.ghost.gm{background:var(--surface);box-shadow:0 6px 24px rgba(0,0,0,.22),0 0 0 1px var(--line)}
 body.morph .sheet{overflow:visible!important;background:transparent!important;box-shadow:none!important;animation:none!important}
 body.morph .slot{background:transparent!important}
 body.morph .wrap{transform-origin:0 0;z-index:6;border-radius:8px}
@@ -330,8 +332,8 @@ body.morph .wrap{transform-origin:0 0;z-index:6;border-radius:8px}
         <div class="c-top">
           <button class="icon c-min" data-act="minimize" aria-label="작게 보기"></button>
           <span class="c-title" id="cTitle"></span>
-          <button class="pill" data-act="rate" id="cRate">1×</button>
           <button class="icon c-cc" data-act="cc" id="cCC" aria-label="자막"></button>
+          <button class="icon" data-act="psettings" id="cSet" aria-label="설정"></button>
         </div>
         <button class="c-play" data-act="toggle" id="cPlay" aria-label="재생/일시정지"></button>
         <div class="c-bot">
@@ -400,7 +402,7 @@ const S={
   history:LS.get('history',[]),
   resume:LS.get('resume',{}),
   recent:LS.get('recent',[]),
-  set:Object.assign({hideShorts:true,hideWatched:false,autoplay:true,rate:1},LS.get('settings',{})),
+  set:Object.assign({hideShorts:true,hideWatched:false,autoplay:true,rate:1,seek:10},LS.get('settings',{})),
   quota:LS.get('quota',{day:'',used:0})
 };
 const save=k=>LS.set(k==='set'?'settings':k,S[k]);
@@ -626,9 +628,10 @@ function settingsHTML(){
       <button class="icon" data-act="unsub" data-ch="${esc(s.id)}" aria-label="구독 취소">${I.trash}</button></li>`).join('')}</ul></section>
   <section class="set"><h2>재생과 피드</h2>
     ${tg('hideShorts','쇼츠 숨기기 (60초 이하)')}${tg('hideWatched','다 본 영상 숨기기')}${tg('autoplay','다음 영상 자동 재생')}
-    <label class="tg"><span>기본 재생 속도</span><select data-set="rate">${[0.75,1,1.25,1.5,1.75,2].map(r=>`<option value="${r}" ${S.set.rate==r?'selected':''}>${r}×</option>`).join('')}</select></label></section>
+    <label class="tg"><span>기본 재생 속도</span><select data-set="rate">${[0.75,1,1.25,1.5,1.75,2].map(r=>`<option value="${r}" ${S.set.rate==r?'selected':''}>${r}×</option>`).join('')}</select></label>
+    <label class="tg"><span>두 번 탭 이동 시간</span><select data-set="seek">${[5,10,15,20,30].map(s=>`<option value="${s}" ${S.set.seek==s?'selected':''}>${s}초</option>`).join('')}</select></label></section>
   <section class="set"><h2>제스처</h2><ul class="gest">
-    <li><b>두 번 탭 (좌우)</b><span>10초 뒤로·앞으로, 계속 탭하면 누적</span></li>
+    <li><b>두 번 탭 (좌우)</b><span>설정한 시간만큼 뒤로·앞으로, 계속 탭하면 누적</span></li>
     <li><b>길게 누르기</b><span>누르는 동안 2배속</span></li>
     <li><b>위로 쓸기</b><span>전체화면</span></li>
     <li><b>아래로 쓸기</b><span>작게 보기, 전체화면 끄기</span></li>
@@ -636,8 +639,10 @@ function settingsHTML(){
     <li><b>세로 잠금 상태에서 전체화면</b><span>화면을 눕혀서 보여 줘요</span></li></ul></section>
   <section class="set"><h2>데이터</h2>
     <p>오늘 쓴 API 할당량(추정): ${q.toLocaleString()} / 10,000</p>
-    <div class="btnrow"><button class="btn ghost small" data-act="export">백업 파일 받기</button>
-    <button class="btn ghost small" data-act="import">백업 불러오기</button></div></section>`;
+    <div class="btnrow"><button class="btn ghost small" data-act="export">백업 복사</button>
+    <button class="btn ghost small" data-act="import">파일에서 불러오기</button></div>
+    <textarea class="field" id="bakIn" rows="2" style="margin-top:10px" placeholder="복사한 백업을 붙여 넣으세요"></textarea>
+    <button class="btn" data-act="import-text">백업 불러오기</button></section>`;
 }
 function channelHTML(){
   const c=chCache[chView.id]||{};const info=c.info||subOf(chView.id)||{};
@@ -771,8 +776,9 @@ async function addSubs(text){
 let asItems=[];
 function actionSheet(title,items){
   asItems=items;const el=$('#as');
+  if(mode==='fs'&&el.parentNode!==wrap)wrap.appendChild(el);
   el.innerHTML=`<div class="as-back" data-as="x"></div><div class="as-panel" role="menu">${title?`<p class="as-title">${esc(title)}</p>`:''}
-    ${items.map((it,i)=>`<button class="as-item ${it.on?'on':''}" data-as="${i}" role="menuitem">${it.icon||''}<span>${esc(it.label)}</span></button>`).join('')}</div>`;
+    ${items.map((it,i)=>`<button class="as-item ${it.on?'on':''}" data-as="${i}" role="menuitem">${it.icon||''}<span>${esc(it.label)}</span>${it.val?`<em>${esc(it.val)}</em>`:''}</button>`).join('')}</div>`;
   clearTimeout(closeSheet.t);el.classList.remove('closing');el.classList.add('show');
 }
 function closeSheet(){
@@ -805,7 +811,7 @@ const sheet=$('#sheet'),wrap=$('#wrap'),gesture=$('#gesture'),ctrl=$('#ctrl'),tr
 let player=null,ytReady=false,pending=null,cur=null,context=[],started=false,mode='closed',ccOn=false,fsAuto=false;
 const landscape=matchMedia('(orientation: landscape)');
 
-$('#ctrl .c-min').innerHTML=I.down;$('#cCC').innerHTML=I.cc;$('#cFs').innerHTML=I.fs;$('#mClose').innerHTML=I.close;
+$('#ctrl .c-min').innerHTML=I.down;$('#cCC').innerHTML=I.cc;$('#cSet').innerHTML=I.gear;$('#cFs').innerHTML=I.fs;$('#mClose').innerHTML=I.close;
 $('#ripL span').innerHTML=I.rw+'<b></b>';$('#ripR span').innerHTML=I.ff+'<b></b>';
 $('#badge').innerHTML='2배속으로 재생 중 '+I.ff;
 
@@ -823,6 +829,7 @@ function setMode(m){
   mode=m;const b=document.body.classList;
   b.toggle('p-open',m==='open');b.toggle('p-mini',m==='mini');b.toggle('p-fs',m==='fs');b.toggle('has-mini',m==='mini');
   b.toggle('p-rot',m==='fs'&&!landscape.matches);
+  if(m!=='fs'&&$('#as').parentNode!==document.body){closeSheet();document.body.appendChild($('#as'))}
   $('#cFs').innerHTML=m==='fs'?I.fsx:I.fs;
   if(anim)morph(w0,s0,m==='mini');
   clearTimeout(setMode.cc);setMode.cc=setTimeout(enforceCC,400);
@@ -909,27 +916,54 @@ function onErr(e){
 function hint(t){const h=$('#hint');h.className='hint'+(t?' show':'');h.textContent=t}
 function setPlayIcons(playing){$('#cPlay').innerHTML=playing?I.pause:I.play;$('#mPlay').innerHTML=playing?I.pause:I.play}
 function togglePlay(){if(!player?.getPlayerState)return;const s=player.getPlayerState();if(s===1||s===3)player.pauseVideo();else player.playVideo()}
-function updateRate(){const r=player?.getPlaybackRate?.()||1;$('#cRate').textContent=(r===1?'1':r)+'×';if(mode!=='closed'){const b=$('#rateAct span');if(b)b.textContent=r+'×'}}
+function updateRate(){const r=player?.getPlaybackRate?.()||1;if(mode!=='closed'){const b=$('#rateAct span');if(b)b.textContent=r+'×'}}
 function setRate(r){try{player.setPlaybackRate(r)}catch(e){}setTimeout(updateRate,120);toast(r+'배속')}
 const RATES=[0.5,0.75,1,1.25,1.5,1.75,2];
 function rateMenu(){
   if(!player)return;const curR=player.getPlaybackRate?.()||1;
-  if(mode==='fs'){const order=[1,1.25,1.5,2,0.75];const i=order.indexOf(curR);setRate(order[(i+1)%order.length]);return}
   actionSheet('재생 속도',RATES.map(r=>({label:r===1?'보통':r+'×',on:r===curR,icon:r===curR?I.check:'<svg viewBox="0 0 24 24"></svg>',fn:()=>setRate(r)})));
 }
-function ccShowing(){try{const t=player.getOption('captions','track');return !!(t&&t.languageCode)}catch(e){return false}}
 function ccOff(){
   if(!player)return;
   try{player.setOption('captions','track',{})}catch(e){}
   try{player.unloadModule('captions')}catch(e){}
   try{player.unloadModule('cc')}catch(e){}
 }
-function enforceCC(){if(player&&!ccOn&&started)ccOff()}
+function enforceCC(){if(player&&!ccOn&&!ccProbe&&started)ccOff()}
+let ccProbe=false,ccLang='';
+function ccTracks(){try{return player.getOption('captions','tracklist')||[]}catch(e){return []}}
+function ccName(t){return t.displayName||t.languageName||t.languageCode}
+function setCC(lang){
+  ccOn=true;ccLang=lang;$('#cCC').classList.add('on');
+  try{player.loadModule('captions');player.setOption('captions','track',{languageCode:lang})}catch(e){}
+  setTimeout(()=>{try{if(ccOn)player.setOption('captions','track',{languageCode:lang})}catch(e){}},600);
+}
+async function ccMenu(){
+  if(!player)return;
+  let tracks=ccTracks();
+  if(!tracks.length){
+    ccProbe=true;try{player.loadModule('captions')}catch(e){}
+    for(let i=0;i<12&&!tracks.length;i++){await new Promise(r=>setTimeout(r,150));tracks=ccTracks()}
+    ccProbe=false;if(!ccOn)ccOff();
+  }
+  if(!tracks.length){toast('이 영상은 자막이 없어요');return}
+  const curL=ccOn?ccLang:'';
+  const it=(label,on,fn)=>({label,on,icon:on?I.check:'<svg viewBox="0 0 24 24"></svg>',fn});
+  actionSheet('자막',[it('사용 안함',!ccOn,()=>{ccOn=false;ccOff();$('#cCC').classList.remove('on')}),
+    ...tracks.map(t=>it(ccName(t),ccOn&&t.languageCode===curL,()=>setCC(t.languageCode)))]);
+}
+function playerMenu(){
+  if(!player)return;
+  const r=player.getPlaybackRate?.()||1;
+  let cc='사용 안함';if(ccOn){const t=ccTracks().find(t=>t.languageCode===ccLang);cc=t?ccName(t):'사용'}
+  actionSheet('',[{label:'자막',val:cc,icon:I.cc,fn:ccMenu},{label:'재생 속도',val:r===1?'보통':r+'×',icon:I.speed,fn:rateMenu}]);
+}
 function toggleCC(){
   if(!player)return;
-  const on=ccOn||ccShowing();
-  if(on){ccOn=false;ccOff();toast('자막을 껐어요')}
-  else{try{player.loadModule('captions');ccOn=true;toast('자막을 켰어요')}catch(e){toast('이 영상은 자막을 켤 수 없어요')}}
+  if(ccOn){ccOn=false;ccOff();toast('자막을 껐어요')}
+  else{const tr=ccTracks(),lang=(tr.find(t=>t.languageCode===ccLang)||tr[0])?.languageCode;
+    if(lang){setCC(lang);toast('자막을 켰어요')}
+    else try{player.loadModule('captions');ccOn=true;toast('자막을 켰어요')}catch(e){toast('이 영상은 자막을 켤 수 없어요')}}
   $('#cCC').classList.toggle('on',ccOn);
 }
 
@@ -977,11 +1011,11 @@ function offsetIn(el,anc){let x=0;while(el&&el!==anc){x+=el.offsetLeft;el=el.off
 let seekAcc=0,seekSide=null,seekUntil=0;
 function seekBy(side){
   if(!player?.getCurrentTime)return;
-  const delta=side==='L'?-10:10;
+  const step=Number(S.set.seek)||10,delta=side==='L'?-step:step;
   const d=player.getDuration()||0,t=clamp((player.getCurrentTime()||0)+delta,0,Math.max(0,d-0.5));
   player.seekTo(t,true);paintBar(t,d);
   if(seekSide!==side||Date.now()>seekUntil)seekAcc=0;
-  seekAcc+=10;seekSide=side;seekUntil=Date.now()+750;
+  seekAcc+=step;seekSide=side;seekUntil=Date.now()+750;
   const el=side==='L'?$('#ripL'):$('#ripR');
   el.querySelector('b').textContent=seekAcc+'초';
   hideCtrl();el.classList.add('show');clearTimeout(el.t);el.t=setTimeout(()=>el.classList.remove('show'),650);
@@ -1143,6 +1177,7 @@ document.addEventListener('click',async e=>{
       case 'clear-history':actionSheet('시청 기록과 이어보기 위치를 모두 지울까요?',[{label:'모두 지우기',icon:I.trash,fn:()=>{S.history=[];S.resume={};save('history');save('resume');render()}}]);return;
       case 'export':return exportData();
       case 'import':$('#importFile').click();return;
+      case 'import-text':{const t=$('#bakIn').value.trim();if(!t){toast('복사한 백업을 먼저 붙여 넣으세요.');return}return applyBackup(t)}
       /* player */
       case 'toggle':if(mode==='mini'){e.stopPropagation()}togglePlay();if(mode!=='mini')showCtrl(true);return;
       case 'close':e.stopPropagation();return closePlayer();
@@ -1150,6 +1185,7 @@ document.addEventListener('click',async e=>{
       case 'fs':return mode==='fs'?exitFs():enterFs(false);
       case 'rate':rateMenu();if(mode==='fs')showCtrl(true);return;
       case 'cc':toggleCC();showCtrl(true);return;
+      case 'psettings':return playerMenu();
       case 'later-cur':return cur&&toggleLater(cur);
       case 'share-cur':return cur&&shareVideo(cur);
       case 'ext':return openExternal(d.id);
@@ -1189,19 +1225,21 @@ let lastY=0;
 addEventListener('scroll',()=>{const y=scrollY,t=$('#top');if(y>lastY+6&&y>80)t.classList.add('hide');else if(y<lastY-6||y<20)t.classList.remove('hide');lastY=y},{passive:true});
 
 /* ---------- backup ---------- */
-function exportData(){
-  const data={v:1,subs:S.subs,later:S.later,history:S.history,resume:S.resume,settings:S.set,recent:S.recent};
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));
-  a.download='my-tube-backup-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();a.remove();
-  toast('백업 파일을 만들었어요.');
+async function exportData(){
+  const text=JSON.stringify({v:1,subs:S.subs,later:S.later,history:S.history,resume:S.resume,settings:S.set,recent:S.recent});
+  try{await navigator.clipboard.writeText(text);toast('백업을 복사했어요. 옮길 곳의 설정에 붙여 넣으세요.')}
+  catch(e){const t=$('#bakIn');if(t){t.value=text;t.select()}toast('자동 복사가 막혔어요. 아래 칸의 텍스트를 직접 복사하세요.')}
 }
-function importData(file){
-  const fr=new FileReader();
-  fr.onload=()=>{try{const d=JSON.parse(fr.result);
+function applyBackup(text){
+  try{const d=JSON.parse(text);
     if(Array.isArray(d.subs))S.subs=d.subs;if(Array.isArray(d.later))S.later=d.later;if(Array.isArray(d.history))S.history=d.history;
     if(d.resume)S.resume=d.resume;if(d.settings)S.set=Object.assign(S.set,d.settings);if(Array.isArray(d.recent))S.recent=d.recent;
     ['subs','later','history','resume','set','recent'].forEach(save);toast('백업을 불러왔어요.');render();loadFeed(true);
-  }catch(e){toast('백업 파일을 읽지 못했어요.')}};
+  }catch(e){toast('백업을 읽지 못했어요.')}
+}
+function importData(file){
+  const fr=new FileReader();
+  fr.onload=()=>applyBackup(fr.result);
   fr.readAsText(file);$('#importFile').value='';
 }
 
