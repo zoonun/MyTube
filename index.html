@@ -1162,15 +1162,9 @@ gesture.addEventListener('pointercancel',e=>endGesture(e,true));
 const MG={id:null,x:0,y:0,mx:0,my:0,drag:false,moved:false};
 function miniOff(){return {mx:parseFloat(sheet.style.getPropertyValue('--mx'))||0,my:parseFloat(sheet.style.getPropertyValue('--my'))||0}}
 function setMiniOff(mx,my){sheet.style.setProperty('--mx',mx+'px');sheet.style.setProperty('--my',my+'px')}
-function miniTarget(left,top){
-  const r=sheet.getBoundingClientRect(),o=miniOff(),bl=r.left-o.mx,bt=r.top-o.my;
-  const minT=parseFloat(getComputedStyle($('#top')).paddingTop)+8;
-  return {mx:left?12-bl:0,my:clamp(top,minT,bt)-bt};
-}
-function placeMini(){
-  const p=LS.get('miniPos',null);if(!p)return setMiniOff(0,0);
-  const r=sheet.getBoundingClientRect(),t=miniTarget(p.left,r.top-miniOff().my+p.my);setMiniOff(t.mx,t.my);
-}
+function miniBounds(){const r=sheet.getBoundingClientRect(),o=miniOff();return {r,bl:r.left-o.mx,bt:r.top-o.my,minT:$('#top').offsetHeight+8}}
+function miniTarget(left,up){const b=miniBounds();return {mx:left?12-b.bl:0,my:up?Math.min(0,b.minT-b.bt):0}}
+function placeMini(){const p=LS.get('miniPos',null)||{},t=miniTarget(!!p.left,!!p.up);setMiniOff(t.mx,t.my)}
 addEventListener('resize',()=>{if(mode==='mini')placeMini()});
 sheet.addEventListener('pointerdown',e=>{
   MG.moved=false;if(mode!=='mini'||e.target.closest('button'))return;
@@ -1184,13 +1178,13 @@ sheet.addEventListener('pointermove',e=>{
 });
 function endMini(e,cancel){
   if(MG.id!==e.pointerId)return;MG.id=null;if(!MG.drag)return;MG.drag=false;
-  const r=sheet.getBoundingClientRect();
+  const {r,bt,minT}=miniBounds();
   if(!cancel&&(r.right<r.width/2||r.left>innerWidth-r.width/2)){
     sheet.style.transition='opacity .2s';sheet.style.opacity='0';
     setTimeout(()=>{closePlayer();sheet.style.transition='';sheet.style.opacity=''},200);return;
   }
-  const left=r.left+r.width/2<innerWidth/2,t=miniTarget(left,r.top);
-  sheet.style.transition='translate .25s cubic-bezier(.2,.8,.2,1)';setMiniOff(t.mx,t.my);LS.set('miniPos',{left,my:t.my});
+  const left=r.left+r.width/2<innerWidth/2,up=r.top+r.height/2<(minT+bt+r.height)/2,t=miniTarget(left,up);
+  sheet.style.transition='translate .25s cubic-bezier(.2,.8,.2,1)';setMiniOff(t.mx,t.my);LS.set('miniPos',{left,up});
   setTimeout(()=>{sheet.style.transition=''},260);
 }
 sheet.addEventListener('pointerup',e=>endMini(e,false));
