@@ -36,7 +36,7 @@ body{
   padding-bottom:calc(var(--tab) + env(safe-area-inset-bottom) + 12px);
   -webkit-font-smoothing:antialiased;
 }
-body.has-mini{padding-bottom:calc(var(--tab) + env(safe-area-inset-bottom) + min(46vw,240px)*.5625 + 22px)}
+body.has-mini{padding-bottom:calc(var(--tab) + env(safe-area-inset-bottom) + min(69vw,360px)*.5625 + 22px)}
 body.p-open,body.p-fs{overflow:hidden}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
 input,textarea,select{font:inherit;color:var(--text)}
@@ -185,7 +185,7 @@ textarea.field{height:auto;padding:10px 12px;resize:vertical;width:100%;margin-b
 .p-open .slot{position:sticky;top:0;z-index:5;background:#000;padding-top:env(safe-area-inset-top)}
 .wrap{position:relative;background:#000;aspect-ratio:16/9;width:100%;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
 #yt{position:absolute;inset:0;width:100%;height:100%;border:0}
-.p-mini .sheet{display:block;right:12px;bottom:calc(var(--tab) + env(safe-area-inset-bottom) + 10px);width:min(46vw,240px);border-radius:12px;overflow:hidden;
+.p-mini .sheet{display:block;right:12px;bottom:calc(var(--tab) + env(safe-area-inset-bottom) + 10px);width:min(69vw,360px);border-radius:12px;overflow:hidden;translate:var(--mx,0px) var(--my,0px);
   background:#000;box-shadow:0 8px 28px rgba(0,0,0,.3);cursor:pointer}
 .p-mini .wrap{pointer-events:none}
 .p-mini .details,.p-mini .ctrl,.p-mini .hint,.p-mini .upnext{display:none}
@@ -298,7 +298,7 @@ textarea.field{height:auto;padding:10px 12px;resize:vertical;width:100%;margin-b
 .toast{position:fixed;left:50%;bottom:calc(var(--tab) + env(safe-area-inset-bottom) + 16px);transform:translate(-50%,10px);z-index:300;background:var(--text);color:var(--bg);
   padding:10px 16px;border-radius:12px;font-size:14px;font-weight:560;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;max-width:calc(100% - 32px);text-align:center}
 .toast.show{opacity:1;transform:translate(-50%,0)}
-body.has-mini .toast{bottom:calc(var(--tab) + env(safe-area-inset-bottom) + min(46vw,240px)*.5625 + 22px)}
+body.has-mini .toast{bottom:calc(var(--tab) + env(safe-area-inset-bottom) + min(69vw,360px)*.5625 + 22px)}
 
 /* motion */
 .thumb img{opacity:0;transition:opacity .3s}
@@ -923,6 +923,7 @@ function setMode(m){
   b.toggle('p-rot',m==='fs'&&!landscape.matches);
   if(m!=='fs'&&$('#as').parentNode!==document.body){closeSheet();document.body.appendChild($('#as'))}
   $('#cFs').innerHTML=m==='fs'?I.fsx:I.fs;
+  if(m==='mini')placeMini();
   if(anim)morph(w0,s0,m==='mini');
   clearTimeout(setMode.cc);setMode.cc=setTimeout(enforceCC,400);
 }
@@ -1158,28 +1159,39 @@ gesture.addEventListener('pointerup',e=>endGesture(e,false));
 gesture.addEventListener('pointercancel',e=>endGesture(e,true));
 
 /* mini bar swipe */
-const MG={id:null,x:0,y:0,drag:0,moved:false};
+const MG={id:null,x:0,y:0,mx:0,my:0,drag:false,moved:false};
+function miniOff(){return {mx:parseFloat(sheet.style.getPropertyValue('--mx'))||0,my:parseFloat(sheet.style.getPropertyValue('--my'))||0}}
+function setMiniOff(mx,my){sheet.style.setProperty('--mx',mx+'px');sheet.style.setProperty('--my',my+'px')}
+function miniTarget(left,top){
+  const r=sheet.getBoundingClientRect(),o=miniOff(),bl=r.left-o.mx,bt=r.top-o.my;
+  const minT=parseFloat(getComputedStyle($('#top')).paddingTop)+8;
+  return {mx:left?12-bl:0,my:clamp(top,minT,bt)-bt};
+}
+function placeMini(){
+  const p=LS.get('miniPos',null);if(!p)return setMiniOff(0,0);
+  const r=sheet.getBoundingClientRect(),t=miniTarget(p.left,r.top-miniOff().my+p.my);setMiniOff(t.mx,t.my);
+}
+addEventListener('resize',()=>{if(mode==='mini')placeMini()});
 sheet.addEventListener('pointerdown',e=>{
   MG.moved=false;if(mode!=='mini'||e.target.closest('button'))return;
-  MG.id=e.pointerId;MG.x=e.clientX;MG.y=e.clientY;MG.drag=0;
+  MG.id=e.pointerId;MG.x=e.clientX;MG.y=e.clientY;MG.drag=false;({mx:MG.mx,my:MG.my}=miniOff());
 });
 sheet.addEventListener('pointermove',e=>{
   if(mode!=='mini'||MG.id!==e.pointerId)return;
   const dx=e.clientX-MG.x,dy=e.clientY-MG.y;
-  if(!MG.drag&&Math.hypot(dx,dy)>8){MG.drag=Math.abs(dx)>Math.abs(dy)?'x':'y';MG.moved=true;try{sheet.setPointerCapture(e.pointerId)}catch(_){}}
-  if(MG.drag==='x'){sheet.style.transition='none';sheet.style.transform=`translateX(${dx}px)`;sheet.style.opacity=String(1-Math.min(Math.abs(dx)/320,.7))}
-  else if(MG.drag==='y'){sheet.style.transition='none';sheet.style.transform=`translateY(${Math.min(dy,0)*.4}px)`}
+  if(!MG.drag&&Math.hypot(dx,dy)>8){MG.drag=true;MG.moved=true;sheet.style.transition='none';try{sheet.setPointerCapture(e.pointerId)}catch(_){}}
+  if(MG.drag)setMiniOff(MG.mx+dx,MG.my+dy);
 });
 function endMini(e,cancel){
-  if(MG.id!==e.pointerId)return;MG.id=null;
-  const dx=e.clientX-MG.x,dy=e.clientY-MG.y,d=MG.drag;MG.drag=0;if(!d)return;
-  if(!cancel&&d==='x'&&Math.abs(dx)>90){
-    sheet.style.transition='transform .2s ease-in,opacity .2s';sheet.style.transform=`translateX(${Math.sign(dx)*innerWidth}px)`;sheet.style.opacity='0';
-    setTimeout(()=>{closePlayer();sheet.style.transition='';sheet.style.transform='';sheet.style.opacity=''},200);return;
+  if(MG.id!==e.pointerId)return;MG.id=null;if(!MG.drag)return;MG.drag=false;
+  const r=sheet.getBoundingClientRect();
+  if(!cancel&&(r.right<r.width/2||r.left>innerWidth-r.width/2)){
+    sheet.style.transition='opacity .2s';sheet.style.opacity='0';
+    setTimeout(()=>{closePlayer();sheet.style.transition='';sheet.style.opacity=''},200);return;
   }
-  if(!cancel&&d==='y'&&dy<-40){expand();return}
-  sheet.style.transition='transform .22s cubic-bezier(.2,.8,.2,1),opacity .22s';sheet.style.transform='';sheet.style.opacity='';
-  setTimeout(()=>{sheet.style.transition=''},240);
+  const left=r.left+r.width/2<innerWidth/2,t=miniTarget(left,r.top);
+  sheet.style.transition='translate .25s cubic-bezier(.2,.8,.2,1)';setMiniOff(t.mx,t.my);LS.set('miniPos',{left,my:t.my});
+  setTimeout(()=>{sheet.style.transition=''},260);
 }
 sheet.addEventListener('pointerup',e=>endMini(e,false));
 sheet.addEventListener('pointercancel',e=>endMini(e,true));
