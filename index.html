@@ -189,7 +189,10 @@ textarea.field{height:auto;padding:10px 12px;resize:vertical;width:100%;margin-b
 
 /* faux fullscreen */
 .p-fs .wrap{position:fixed;inset:0;width:auto;height:auto;aspect-ratio:auto;z-index:100}
-.p-fs.p-rot .wrap{inset:auto;top:50%;left:50%;width:100vh;width:100dvh;height:100vw;transform:translate(-50%,-50%) rotate(90deg)}
+.p-fs .sheet{background:#000}
+.p-fs.p-rot .wrap{inset:auto;top:calc(50% + (env(safe-area-inset-top) - env(safe-area-inset-bottom))/2);left:50%;
+  width:calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));width:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  height:100vw;transform:translate(-50%,-50%) rotate(90deg)}
 .p-fs .wrap .pline{display:none}
 
 /* gestures & controls */
