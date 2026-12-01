@@ -218,6 +218,10 @@ textarea.field{height:auto;padding:10px 12px;resize:vertical;width:100%;margin-b
 .c-cc.on{color:var(--accent)}
 .c-play{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;background:rgba(0,0,0,.38);display:grid;place-items:center}
 .c-play svg{width:34px;height:34px}
+.c-skip{position:absolute;top:50%;width:48px;height:48px;margin-top:-24px;border-radius:50%;background:rgba(0,0,0,.25);display:grid;place-items:center}
+.c-skip svg{width:24px;height:24px}
+.c-prev{left:calc(50% - 128px)}
+.c-next{left:calc(50% + 80px)}
 .c-bot{position:absolute;left:0;right:0;bottom:0;padding:0 8px 8px 12px;display:flex;flex-wrap:wrap;align-items:center}
 .p-fs .c-bot{padding:0 max(16px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
 .p-fs.p-rot .c-bot{padding:0 22px 16px}
@@ -336,6 +340,8 @@ body.morph .wrap{transform-origin:0 0;z-index:6;border-radius:8px}
           <button class="icon" data-act="psettings" id="cSet" aria-label="설정"></button>
         </div>
         <button class="c-play" data-act="toggle" id="cPlay" aria-label="재생/일시정지"></button>
+        <button class="c-skip c-prev" data-act="prev" id="cPrev" aria-label="이전 동영상"></button>
+        <button class="c-skip c-next" data-act="next" id="cNext" aria-label="다음 동영상"></button>
         <div class="c-bot">
           <span class="c-time" id="cTime">0:00 / 0:00</span>
           <button class="icon" data-act="fs" id="cFs" aria-label="전체화면"></button>
@@ -369,6 +375,8 @@ const I={
   gear:'<svg viewBox="0 0 24 24"><path d="M4 7h9M18 7h2M4 17h3M12 17h8"/><circle cx="15.5" cy="7" r="2.3"/><circle cx="9.5" cy="17" r="2.3"/></svg>',
   play:'<svg viewBox="0 0 24 24" class="f"><path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l10.6-6.8a.8.8 0 0 0 0-1.4L9.2 4.5A.8.8 0 0 0 8 5.2z"/></svg>',
   pause:'<svg viewBox="0 0 24 24" class="f"><rect x="6.5" y="5" width="3.8" height="14" rx="1"/><rect x="13.7" y="5" width="3.8" height="14" rx="1"/></svg>',
+  prev:'<svg viewBox="0 0 24 24" class="f"><rect x="5" y="5" width="2.6" height="14" rx="1"/><path d="M19 6.2v11.6a.8.8 0 0 1-1.2.7L9.6 12.7a.8.8 0 0 1 0-1.4l8.2-5.8a.8.8 0 0 1 1.2.7z"/></svg>',
+  next:'<svg viewBox="0 0 24 24" class="f"><rect x="16.4" y="5" width="2.6" height="14" rx="1"/><path d="M5 6.2v11.6a.8.8 0 0 0 1.2.7l8.2-5.8a.8.8 0 0 0 0-1.4L6.2 5.5A.8.8 0 0 0 5 6.2z"/></svg>',
   back:'<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
   down:'<svg viewBox="0 0 24 24"><path d="m5.5 9 6.5 6.5L18.5 9"/></svg>',
   more:'<svg viewBox="0 0 24 24" class="f"><circle cx="12" cy="5.5" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="12" cy="18.5" r="1.7"/></svg>',
@@ -637,6 +645,12 @@ function settingsHTML(){
     <li><b>아래로 쓸기</b><span>작게 보기, 전체화면 끄기</span></li>
     <li><b>폰 가로로 돌리기</b><span>자동 전체화면</span></li>
     <li><b>세로 잠금 상태에서 전체화면</b><span>화면을 눕혀서 보여 줘요</span></li></ul></section>
+  <section class="set"><h2>서버 동기화</h2>
+    <p>API 키·구독·기록·설정을 아이디와 4자리 PIN으로 서버에 저장하고 다른 기기에서 불러와요. PIN을 5번 틀리면 1시간 잠겨요.</p>
+    <div class="row"><input class="field" id="syncId" autocomplete="off" autocapitalize="off" placeholder="아이디" value="${esc(LS.get('syncId',''))}">
+    <input class="field" id="syncPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="PIN 4자리" style="flex:0 0 110px"></div>
+    <div class="btnrow" style="margin-top:8px"><button class="btn" data-act="sync-save">서버에 저장</button>
+    <button class="btn ghost" data-act="sync-load">불러오기</button></div></section>
   <section class="set"><h2>데이터</h2>
     <p>오늘 쓴 API 할당량(추정): ${q.toLocaleString()} / 10,000</p>
     <div class="btnrow"><button class="btn ghost small" data-act="export">백업 복사</button>
@@ -811,7 +825,7 @@ const sheet=$('#sheet'),wrap=$('#wrap'),gesture=$('#gesture'),ctrl=$('#ctrl'),tr
 let player=null,ytReady=false,pending=null,cur=null,context=[],started=false,mode='closed',ccOn=false,fsAuto=false;
 const landscape=matchMedia('(orientation: landscape)');
 
-$('#ctrl .c-min').innerHTML=I.down;$('#cCC').innerHTML=I.cc;$('#cSet').innerHTML=I.gear;$('#cFs').innerHTML=I.fs;$('#mClose').innerHTML=I.close;
+$('#ctrl .c-min').innerHTML=I.down;$('#cPrev').innerHTML=I.prev;$('#cNext').innerHTML=I.next;$('#cCC').innerHTML=I.cc;$('#cSet').innerHTML=I.gear;$('#cFs').innerHTML=I.fs;$('#mClose').innerHTML=I.close;
 $('#ripL span').innerHTML=I.rw+'<b></b>';$('#ripR span').innerHTML=I.ff+'<b></b>';
 $('#badge').innerHTML='2배속으로 재생 중 '+I.ff;
 
@@ -870,7 +884,7 @@ async function closePlayer(){
   if(mode==='fs')await popLayer('fs');
   if(mode==='open')await popLayer('player');
   try{player?.stopVideo()}catch(e){}
-  clearUpnext();setMode('closed');cur=null;
+  clearUpnext();setMode('closed');cur=null;backStack=[];
 }
 landscape.addEventListener('change',()=>{
   if(landscape.matches&&mode==='open'&&started)enterFs(true);
@@ -878,9 +892,16 @@ landscape.addEventListener('change',()=>{
   else if(mode==='fs')setMode('fs');
 });
 
-function openVideo(v,ctx){
+let backStack=[];
+function prevVideo(){
+  if(!player)return;
+  if((player.getCurrentTime?.()||0)>3||!backStack.length){player.seekTo(0,true);return}
+  const p=backStack.pop();openVideo(p.v,p.ctx,true);
+}
+function openVideo(v,ctx,back){
   if(!v)return;
   saveProgress(true);
+  if(cur&&cur.id!==v.id&&!back)backStack=[...backStack,{v:cur,ctx:context}].slice(-50);
   cur=v;context=ctx&&ctx.length?ctx:[v];started=false;ccOn=false;$('#cCC').classList.remove('on');
   wrap.classList.remove('armed');hideCtrl();clearUpnext();hint('');
   let start=0;const r=S.resume[v.id];
@@ -1177,6 +1198,8 @@ document.addEventListener('click',async e=>{
       case 'clear-history':actionSheet('시청 기록과 이어보기 위치를 모두 지울까요?',[{label:'모두 지우기',icon:I.trash,fn:()=>{S.history=[];S.resume={};save('history');save('resume');render()}}]);return;
       case 'export':return exportData();
       case 'import':$('#importFile').click();return;
+      case 'sync-save':{const j=await syncReq('PUT',{data:{...backupData(),key:S.key}});if(j)toast('서버에 저장했어요.');return}
+      case 'sync-load':{const j=await syncReq('POST');if(j)applyBackup(j);return}
       case 'import-text':{const t=$('#bakIn').value.trim();if(!t){toast('복사한 백업을 먼저 붙여 넣으세요.');return}return applyBackup(t)}
       /* player */
       case 'toggle':if(mode==='mini'){e.stopPropagation()}togglePlay();if(mode!=='mini')showCtrl(true);return;
@@ -1184,6 +1207,8 @@ document.addEventListener('click',async e=>{
       case 'minimize':return mode==='fs'?exitFs():minimize();
       case 'fs':return mode==='fs'?exitFs():enterFs(false);
       case 'rate':rateMenu();if(mode==='fs')showCtrl(true);return;
+      case 'prev':prevVideo();showCtrl(true);return;
+      case 'next':{const nx=nextList()[0];if(nx)openVideo(nx,context);else{toast('다음 동영상이 없어요');showCtrl(true)}return}
       case 'cc':toggleCC();showCtrl(true);return;
       case 'psettings':return playerMenu();
       case 'later-cur':return cur&&toggleLater(cur);
@@ -1225,17 +1250,27 @@ let lastY=0;
 addEventListener('scroll',()=>{const y=scrollY,t=$('#top');if(y>lastY+6&&y>80)t.classList.add('hide');else if(y<lastY-6||y<20)t.classList.remove('hide');lastY=y},{passive:true});
 
 /* ---------- backup ---------- */
+const backupData=()=>({v:1,subs:S.subs,later:S.later,history:S.history,resume:S.resume,settings:S.set,recent:S.recent});
 async function exportData(){
-  const text=JSON.stringify({v:1,subs:S.subs,later:S.later,history:S.history,resume:S.resume,settings:S.set,recent:S.recent});
+  const text=JSON.stringify(backupData());
   try{await navigator.clipboard.writeText(text);toast('백업을 복사했어요. 옮길 곳의 설정에 붙여 넣으세요.')}
   catch(e){const t=$('#bakIn');if(t){t.value=text;t.select()}toast('자동 복사가 막혔어요. 아래 칸의 텍스트를 직접 복사하세요.')}
 }
-function applyBackup(text){
-  try{const d=JSON.parse(text);
+function applyBackup(src){
+  try{const d=typeof src==='string'?JSON.parse(src):src;
+    if(typeof d.key==='string')S.key=d.key;
     if(Array.isArray(d.subs))S.subs=d.subs;if(Array.isArray(d.later))S.later=d.later;if(Array.isArray(d.history))S.history=d.history;
     if(d.resume)S.resume=d.resume;if(d.settings)S.set=Object.assign(S.set,d.settings);if(Array.isArray(d.recent))S.recent=d.recent;
-    ['subs','later','history','resume','set','recent'].forEach(save);toast('백업을 불러왔어요.');render();loadFeed(true);
+    ['key','subs','later','history','resume','set','recent'].forEach(save);toast('백업을 불러왔어요.');render();loadFeed(true);
   }catch(e){toast('백업을 읽지 못했어요.')}
+}
+async function syncReq(method,extra){
+  const id=$('#syncId').value.trim(),pin=$('#syncPin').value.trim();
+  if(!id||!/^\d{4}$/.test(pin)){toast('아이디와 4자리 PIN을 입력하세요.');return null}
+  LS.set('syncId',id);
+  try{const r=await fetch('/api/sync',{method,headers:{'content-type':'application/json'},body:JSON.stringify({id,pin,...extra})});
+    const j=await r.json().catch(()=>({}));if(!r.ok){toast(j.error||'서버 오류 ('+r.status+')');return null}return j}
+  catch(e){toast('서버에 연결하지 못했어요.');return null}
 }
 function importData(file){
   const fr=new FileReader();
