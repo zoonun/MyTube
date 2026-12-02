@@ -190,10 +190,11 @@ textarea.field{height:auto;padding:10px 12px;resize:vertical;width:100%;margin-b
 .p-mini .wrap{pointer-events:none}
 .p-mini .details,.p-mini .ctrl,.p-mini .hint,.p-mini .upnext{display:none}
 .mini{display:none;flex:1;min-width:0;align-items:center;gap:2px;padding-left:12px}
-.p-mini .mini{display:block;position:absolute;inset:0;padding:0;pointer-events:none}
+.p-mini .mini{display:block;position:absolute;inset:0;padding:0;pointer-events:none;z-index:5}
+.p-mini .wrap.armed .gesture{pointer-events:none}
 .p-mini .mini .mt,.p-mini #mPlay{display:none}
-.p-mini #mClose{position:absolute;top:5px;right:5px;width:28px;height:28px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;display:grid;place-items:center;pointer-events:auto}
-.p-mini #mClose svg{width:16px;height:16px}
+.p-mini #mClose{position:absolute;top:0;right:0;width:44px;height:44px;border-radius:0;background:none;color:#fff;display:grid;place-items:center;pointer-events:auto}
+.p-mini #mClose svg{width:28px;height:28px;padding:6px;border-radius:50%;background:rgba(0,0,0,.55)}
 .mini .mt{flex:1;min-width:0}
 .mini b{display:block;font-size:14px;font-weight:620;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mini span{display:block;font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -393,6 +394,7 @@ const I={
   gear:'<svg viewBox="0 0 24 24"><path d="M4 7h9M18 7h2M4 17h3M12 17h8"/><circle cx="15.5" cy="7" r="2.3"/><circle cx="9.5" cy="17" r="2.3"/></svg>',
   play:'<svg viewBox="0 0 24 24" class="f"><path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l10.6-6.8a.8.8 0 0 0 0-1.4L9.2 4.5A.8.8 0 0 0 8 5.2z"/></svg>',
   pause:'<svg viewBox="0 0 24 24" class="f"><rect x="6.5" y="5" width="3.8" height="14" rx="1"/><rect x="13.7" y="5" width="3.8" height="14" rx="1"/></svg>',
+  hd:'<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 9.5v5M7 12h3.5M10.5 9.5v5M13.5 9.5v5h1.5a2.5 2.5 0 0 0 0-5z"/></svg>',
   prev:'<svg viewBox="0 0 24 24" class="f"><rect x="5" y="5" width="2.6" height="14" rx="1"/><path d="M19 6.2v11.6a.8.8 0 0 1-1.2.7L9.6 12.7a.8.8 0 0 1 0-1.4l8.2-5.8a.8.8 0 0 1 1.2.7z"/></svg>',
   next:'<svg viewBox="0 0 24 24" class="f"><rect x="16.4" y="5" width="2.6" height="14" rx="1"/><path d="M5 6.2v11.6a.8.8 0 0 0 1.2.7l8.2-5.8a.8.8 0 0 0 0-1.4L6.2 5.5A.8.8 0 0 0 5 6.2z"/></svg>',
   back:'<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
@@ -549,7 +551,8 @@ const topLayer=()=>layers[layers.length-1]?.name;
 /* ---------- app state ---------- */
 let tab='home',chView=null,chip='all',subCh='',feedShown=20,feedLoading=false,searchQ='',searchLoading=false;
 const L={feed:(LS.get('feed',null)?.items||[]).map(remember).filter(Boolean),search:[],history:[],later:[],
-  popular:(LS.get('extras',null)?.popular||[]).map(remember).filter(Boolean),picks:(LS.get('extras',null)?.picks||[]).map(remember).filter(Boolean)};
+  popular:(LS.get('extras',null)?.popular||[]).map(remember).filter(Boolean),picks:(LS.get('extras',null)?.picks||[]).map(remember).filter(Boolean),
+  recs:(LS.get('recs',null)?.items||[]).map(remember).filter(Boolean)};
 const chCache={};
 const scrollPos={};
 
@@ -564,12 +567,12 @@ async function loadCat(id){
 }
 function filteredFeed(){
   if(chip.startsWith('cat:'))return (catCache[chip.slice(4)]?.items||[]).filter(v=>!(S.set.hideShorts&&isShort(v)));
-  return L.feed.filter(v=>{
-    if(S.set.hideShorts&&isShort(v))return false;
-    if(S.set.hideWatched&&watched(v.id))return false;
-    if(chip==='subs'&&subCh)return v.channelId===subCh;
-    return true;
-  });
+  const ok=v=>!(S.set.hideShorts&&isShort(v))&&!(S.set.hideWatched&&watched(v.id));
+  const subs=L.feed.filter(v=>ok(v)&&!(chip==='subs'&&subCh&&v.channelId!==subCh));
+  if(chip!=='all')return subs;
+  const have=new Set(subs.map(v=>v.id)),recs=L.recs.filter(v=>ok(v)&&!have.has(v.id)&&!progressOf(v.id));
+  const out=[];for(let i=0;i<Math.max(subs.length,recs.length);i++){if(subs[i])out.push(subs[i]);if(recs[i])out.push(recs[i])}
+  return out;
 }
 function getList(key){
   if(key==='feedF')return filteredFeed();
@@ -768,6 +771,22 @@ async function loadExtras(force){
     LS.set('extras',{at:Date.now(),popular:popular.map(slim),picks:picks.map(slim)});
   }catch(e){}
 }
+async function loadRecs(force){
+  if(loadRecs.p)return loadRecs.p;
+  const seeds=S.history.slice(0,6).map(v=>v.id),key=seeds.join(','),c=LS.get('recs',null);
+  if(!S.key||!seeds.length||(!force&&c&&c.key===key&&Date.now()-c.at<60*60e3))return false;
+  loadRecs.p=(async()=>{try{
+    const lists=await Promise.all(seeds.map(id=>fetch('/api/related?v='+id).then(r=>r.json()).then(j=>j.ids||[]).catch(()=>[])));
+    const seen=new Set(S.history.map(v=>v.id)),score=new Map();
+    lists.forEach((ids,i)=>ids.forEach((id,j)=>{if(!seen.has(id))score.set(id,(score.get(id)||0)+1/(1+i*.3)/(1+j*.15))}));
+    const top=[...score].sort((a,b)=>b[1]-a[1]).slice(0,40).map(([id])=>remember({id}));
+    if(!top.length)return false;
+    L.recs=(await enrich(top)).filter(v=>v.live!=='upcoming');
+    LS.set('recs',{at:Date.now(),key,items:L.recs.map(slim)});return true;
+  }catch(e){return false}finally{loadRecs.p=null}})();
+  return loadRecs.p;
+}
+function refreshRecs(){loadRecs(false).then(ch=>{if(ch&&tab==='home'&&!chView&&chip==='all')render()})}
 async function loadFeed(force){
   const cached=LS.get('feed',null);
   if(!force&&cached&&Date.now()-cached.at<20*60e3)return;
@@ -776,7 +795,7 @@ async function loadFeed(force){
   feedLoading=true;setLoading(true);if(tab==='home'&&!chView)render();
   pool.err=null;
   try{
-    const extras=loadExtras(force);
+    const extras=Promise.all([loadExtras(force),loadRecs(force)]);
     const res=await pool(S.subs,6,async s=>{
       const j=await api('playlistItems',{part:'snippet,contentDetails',playlistId:s.uploads,maxResults:15},1);
       return (j.items||[]).map(it=>fromPlaylistItem(it,s)).filter(Boolean);
@@ -820,6 +839,7 @@ async function switchTab(t){
   if(tab===t&&!chView){SC.scrollTo({top:0,behavior:'smooth'});return}
   rememberScroll();tab=t;render();restoreScroll();navAnim('tab');
   if(t==='settings')syncQuota();
+  if(t==='home')refreshRecs();
   if(t==='search'&&!searchQ)setTimeout(()=>$('#sq')?.focus(),50);
 }
 async function openChannel(id,title){
@@ -911,7 +931,7 @@ window.onYouTubeIframeAPIReady=()=>{ytReady=true;if(pending){createPlayer(pendin
 function createPlayer(id,start){
   player=new YT.Player('yt',{width:'100%',height:'100%',videoId:id,
     playerVars:{playsinline:1,controls:0,fs:0,rel:0,iv_load_policy:3,disablekb:1,autoplay:1,cc_load_policy:0,start:start||0,origin:location.origin},
-    events:{onReady:e=>{try{e.target.playVideo()}catch(_){}},onStateChange:onState,onError:onErr,onApiChange:()=>{if(!ccOn)setTimeout(enforceCC,0)}}});
+    events:{onReady:e=>{applyQuality();try{e.target.playVideo()}catch(_){}},onStateChange:onState,onError:onErr,onApiChange:()=>{if(!ccOn)setTimeout(enforceCC,0)}}});
 }
 function setMode(m){
   const prev=mode;finishMorph();
@@ -924,6 +944,7 @@ function setMode(m){
   if(m!=='fs'&&$('#as').parentNode!==document.body){closeSheet();document.body.appendChild($('#as'))}
   $('#cFs').innerHTML=m==='fs'?I.fsx:I.fs;
   if(m==='mini'){miniCorner={left:false,up:false};placeMini()}
+  applyQuality();
   if(anim)morph(w0,s0,m==='mini');
   clearTimeout(setMode.cc);setMode.cc=setTimeout(enforceCC,400);
 }
@@ -964,6 +985,7 @@ async function closePlayer(){
   if(mode==='open')await popLayer('player');
   try{player?.stopVideo()}catch(e){}
   clearUpnext();setMode('closed');cur=null;backStack=[];
+  refreshRecs();
 }
 landscape.addEventListener('change',()=>{
   if(landscape.matches&&mode==='open'&&started)enterFs(true);
@@ -1052,11 +1074,23 @@ async function ccMenu(){
   actionSheet('자막',[it('사용 안함',!ccOn,()=>{ccOn=false;ccOff();$('#cCC').classList.remove('on')}),
     ...tracks.map(t=>it(ccName(t),ccOn&&t.languageCode===curL,()=>setCC(t.languageCode)))]);
 }
+const QN={hd2160:'2160p',hd1440:'1440p',hd1080:'1080p',hd720:'720p',large:'480p',medium:'360p',small:'240p',tiny:'144p'};
+function applyQuality(){
+  const f=player?.getIframe?.();if(!f)return;const q=Number(S.set.quality)||0;
+  const s=q&&wrap.offsetHeight*devicePixelRatio/(q*.9);
+  if(!s){f.style.width=f.style.height=f.style.transform='';return}
+  f.style.transformOrigin='0 0';f.style.width=wrap.offsetWidth/s+'px';f.style.height=wrap.offsetHeight/s+'px';f.style.transform=`scale(${s})`;
+}
+function qualityMenu(){
+  const cur=Number(S.set.quality)||0;
+  actionSheet('화질',[0,1080,720,480].map(q=>({label:q?q+'p':'자동',on:q===cur,icon:q===cur?I.check:'<svg viewBox="0 0 24 24"></svg>',
+    fn:()=>{S.set.quality=q;save('set');applyQuality();toast(q?q+'p로 재생해요':'화질을 자동으로 맞춰요')}})));
+}
 function playerMenu(){
   if(!player)return;
-  const r=player.getPlaybackRate?.()||1;
+  const r=player.getPlaybackRate?.()||1,q=Number(S.set.quality)||0,act=QN[player.getPlaybackQuality?.()];
   let cc='사용 안함';if(ccOn){const t=ccTracks().find(t=>t.languageCode===ccLang);cc=t?ccName(t):'사용'}
-  actionSheet('',[{label:'자막',val:cc,icon:I.cc,fn:ccMenu},{label:'재생 속도',val:r===1?'보통':r+'×',icon:I.speed,fn:rateMenu}]);
+  actionSheet('',[{label:'화질',val:(q?q+'p':'자동')+(act?` (${act})`:''),icon:I.hd,fn:qualityMenu},{label:'자막',val:cc,icon:I.cc,fn:ccMenu},{label:'재생 속도',val:r===1?'보통':r+'×',icon:I.speed,fn:rateMenu}]);
 }
 function toggleCC(){
   if(!player)return;
@@ -1166,7 +1200,7 @@ function miniBounds(){const r=sheet.getBoundingClientRect(),o=miniOff();return {
 function miniTarget(left,up){const b=miniBounds();return {mx:left?12-b.bl:0,my:up?Math.min(0,b.minT-b.bt):0}}
 let miniCorner={left:false,up:false};
 function placeMini(){const t=miniTarget(miniCorner.left,miniCorner.up);setMiniOff(t.mx,t.my)}
-addEventListener('resize',()=>{if(mode==='mini')placeMini()});
+addEventListener('resize',()=>{if(mode==='mini')placeMini();applyQuality()});
 sheet.addEventListener('pointerdown',e=>{
   MG.moved=false;if(mode!=='mini'||e.target.closest('button'))return;
   MG.id=e.pointerId;MG.x=e.clientX;MG.y=e.clientY;MG.drag=false;({mx:MG.mx,my:MG.my}=miniOff());
@@ -1382,6 +1416,7 @@ function importData(file){
 /* ---------- boot ---------- */
 render();
 loadFeed(false);
+refreshRecs();
 (function(){const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';document.head.appendChild(s)})();
 </script>
 </body>
