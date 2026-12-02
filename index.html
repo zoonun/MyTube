@@ -206,6 +206,8 @@ textarea.field{height:auto;padding:10px 12px;resize:vertical;width:100%;margin-b
 /* faux fullscreen */
 .p-fs .wrap{position:fixed;inset:0;width:auto;height:auto;aspect-ratio:auto;z-index:100}
 .p-fs .sheet{background:#000}
+.p-fs .details{visibility:hidden}
+html:has(body.p-fs),body.p-fs{background:#000}
 .p-fs.p-rot .wrap{inset:auto;top:calc(50% + (env(safe-area-inset-top) - env(safe-area-inset-bottom))/2);left:50%;
   width:calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));width:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   height:100vw;transform:translate(-50%,-50%) rotate(90deg)}
@@ -941,6 +943,7 @@ function setMode(m){
   mode=m;const b=document.body.classList;
   b.toggle('p-open',m==='open');b.toggle('p-mini',m==='mini');b.toggle('p-fs',m==='fs');b.toggle('has-mini',m==='mini');
   b.toggle('p-rot',m==='fs'&&!landscape.matches);
+  document.querySelectorAll('meta[name=theme-color]').forEach(t=>{t.dataset.c=t.dataset.c||t.content;t.content=m==='fs'?'#000000':t.dataset.c});
   if(m!=='fs'&&$('#as').parentNode!==document.body){closeSheet();document.body.appendChild($('#as'))}
   $('#cFs').innerHTML=m==='fs'?I.fsx:I.fs;
   if(m==='mini'){miniCorner={left:false,up:false};placeMini()}
