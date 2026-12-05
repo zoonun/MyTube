@@ -223,13 +223,14 @@ html:has(body.p-fs),body.p-fs{background:#000}
 .rip.show{opacity:1;transition:opacity .05s}
 .rip span{display:flex;flex-direction:column;align-items:center;gap:2px}
 .rip svg{width:28px;height:28px}
-.badge2x{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:3;pointer-events:none;background:rgba(0,0,0,.6);color:#fff;
+.badge2x{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:5;pointer-events:none;background:rgba(0,0,0,.6);color:#fff;
   font-size:13px;font-weight:650;padding:5px 12px;border-radius:14px;opacity:0;transition:opacity .15s;display:flex;align-items:center;gap:4px}
 .badge2x.show{opacity:1}
 .badge2x svg{width:16px;height:16px}
 .ctrl{position:absolute;inset:0;z-index:4;pointer-events:none;opacity:0;transition:opacity .18s;color:#fff;
   background:linear-gradient(rgba(0,0,0,.5),rgba(0,0,0,.12) 30%,rgba(0,0,0,.12) 65%,rgba(0,0,0,.6))}
 .ctrl.show{opacity:1}
+.ctrl.seeking .c-top,.ctrl.seeking .c-play,.ctrl.seeking .c-skip,.ctrl.seeking .c-bot button{visibility:hidden}
 .ctrl.show button,.ctrl.show .track{pointer-events:auto}
 .c-top{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:4px;padding:4px 6px}
 .p-fs .c-top{padding:10px max(14px,env(safe-area-inset-right)) 0 max(14px,env(safe-area-inset-left))}
@@ -491,6 +492,7 @@ async function api(ep,params,cost=1){
   if(!r.ok){
     const reason=j.error?.errors?.[0]?.reason||'';
     if(reason==='quotaExceeded')throw new ApiError('오늘 API 할당량을 다 썼어요. 한국 시간 오후 4~5시에 초기화돼요.');
+    if(reason==='subscriptionForbidden')throw new ApiError('구독 목록이 비공개예요. YouTube 설정 › 개인정보 보호에서 ‘내 구독정보 모두 비공개로 유지’를 끄세요.');
     if(reason==='keyInvalid'||r.status===400&&/API key/i.test(j.error?.message||''))throw new ApiError('API 키가 올바르지 않아요. 설정에서 확인하세요.');
     if(r.status===403)throw new ApiError('API 키 권한을 확인하세요. (사이트 주소 제한, YouTube Data API v3 사용 설정)');
     throw new ApiError(j.error?.message||('요청 실패 ('+r.status+')'));
@@ -687,7 +689,10 @@ function settingsHTML(){
     <div class="row"><input class="field" id="keyIn" type="password" autocomplete="off" placeholder="AIza로 시작하는 키" value="${esc(S.key)}">
     <button class="btn" data-act="save-key">저장</button></div></section>
   <section class="set"><h2>구독 채널<small>${S.subs.length}개</small></h2>
-    <p>@핸들, 채널 주소, 채널 ID를 한 줄에 하나씩 넣으세요. 채널 1개당 1유닛을 써요.</p>
+    <p>내 채널의 @핸들이나 주소를 넣으면 YouTube 구독 목록을 한 번에 가져와요. YouTube 설정 › 개인정보 보호에서 ‘내 구독정보 모두 비공개로 유지’를 꺼야 해요. 구독 50개당 1유닛을 써요.</p>
+    <div class="row"><input class="field" id="myChIn" autocomplete="off" autocapitalize="off" placeholder="내 채널 @핸들">
+    <button class="btn" data-act="import-subs">가져오기</button></div>
+    <p style="margin-top:16px">채널을 직접 추가하려면 @핸들, 채널 주소, 채널 ID를 한 줄에 하나씩 넣으세요. 채널 1개당 1유닛을 써요.</p>
     <textarea class="field" id="subIn" rows="3" placeholder="@channelname&#10;https://www.youtube.com/@another"></textarea>
     <button class="btn" data-act="add-subs">채널 추가</button>
     <ul class="sublist">${S.subs.map(s=>`<li>${avatarHTML(s.id,s.title)}<button class="name" data-act="channel" data-ch="${esc(s.id)}">${esc(s.title)}</button>
@@ -698,7 +703,8 @@ function settingsHTML(){
     <label class="tg"><span>두 번 탭 이동 시간</span><select data-set="seek">${[5,10,15,20,30].map(s=>`<option value="${s}" ${S.set.seek==s?'selected':''}>${s}초</option>`).join('')}</select></label></section>
   <section class="set"><h2>제스처</h2><ul class="gest">
     <li><b>두 번 탭 (좌우)</b><span>설정한 시간만큼 뒤로·앞으로, 계속 탭하면 누적</span></li>
-    <li><b>길게 누르기</b><span>누르는 동안 2배속</span></li>
+    <li><b>오른쪽 길게 누르기</b><span>누르는 동안 2배속</span></li>
+    <li><b>왼쪽 길게 누른 채 좌우로</b><span>재생 위치 이동, 손을 떼면 그 위치로</span></li>
     <li><b>위로 쓸기</b><span>전체화면</span></li>
     <li><b>아래로 쓸기</b><span>작게 보기, 전체화면 끄기</span></li>
     <li><b>폰 가로로 돌리기</b><span>자동 전체화면</span></li>
@@ -885,6 +891,26 @@ async function addSubs(text){
   toast(added?`채널 ${added}개를 추가했어요.`+(fail.length?` 못 찾은 채널: ${fail.join(', ')}`:''):(fail.length?'채널을 찾지 못했어요: '+fail.join(', '):'이미 구독 중인 채널이에요.'));
   render();if(added)loadFeed(true);
 }
+async function importSubs(text){
+  const r=parseChannelRef(text);if(!r)return;
+  setLoading(true);let added=0,total=0,err=null;
+  try{
+    let id=r.id;
+    if(!id){const j=await api('channels',{part:'id',forHandle:r.forHandle},1);id=j.items?.[0]?.id;if(!id)throw new ApiError('채널을 찾지 못했어요: '+r.forHandle)}
+    let pageToken;
+    do{
+      const j=await api('subscriptions',{part:'snippet',channelId:id,maxResults:50,pageToken},1);
+      for(const it of j.items||[]){
+        const sn=it.snippet,cid=sn?.resourceId?.channelId;if(!cid)continue;total++;
+        if(!isSub(cid)){S.subs.push({id:cid,title:sn.title,thumb:(sn.thumbnails?.default||sn.thumbnails?.medium||{}).url||'',uploads:'UU'+cid.slice(2)});added++}
+      }
+      pageToken=j.nextPageToken;
+    }while(pageToken);
+  }catch(e){err=e}
+  save('subs');setLoading(false);
+  toast(err?err.message+(added?` (${added}개는 추가했어요)`:''):!total?'가져올 구독이 없어요.':added?`구독 ${total}개 중 ${added}개를 새로 추가했어요.`:`구독 ${total}개가 모두 이미 있어요.`);
+  render();if(added)loadFeed(true);
+}
 
 /* ---------- action sheet ---------- */
 let asItems=[];
@@ -927,7 +953,6 @@ const landscape=matchMedia('(orientation: landscape)');
 
 $('#ctrl .c-min').innerHTML=I.down;$('#cPrev').innerHTML=I.prev;$('#cNext').innerHTML=I.next;$('#cCC').innerHTML=I.cc;$('#cSet').innerHTML=I.gear;$('#cFs').innerHTML=I.fs;$('#mClose').innerHTML=I.close;
 $('#ripL span').innerHTML=I.rw+'<b></b>';$('#ripR span').innerHTML=I.ff+'<b></b>';
-$('#badge').innerHTML='2배속으로 재생 중 '+I.ff;
 
 window.onYouTubeIframeAPIReady=()=>{ytReady=true;if(pending){createPlayer(pending.id,pending.start);pending=null}};
 function createPlayer(id,start){
@@ -1159,22 +1184,47 @@ function seekBy(side){
 }
 
 /* gestures */
-const G={down:null,lp:false,lpT:0,drag:false,dy:0,tapT:0,lastTap:0,prevRate:1};
+const G={down:null,lp:false,lpT:0,drag:false,dy:0,tapT:0,lastTap:0,prevRate:1,sk:null};
+const badge=$('#badge');
+function holdSeekStart(){
+  const d=player?.getDuration?.()||0;if(!d)return;
+  G.sk={t0:player.getCurrentTime()||0,d};scrubbing=true;scrubR=G.sk.t0/d;
+  track.classList.add('drag');ctrl.classList.add('seeking');showCtrl(false);
+  badge.textContent='+0:00';badge.classList.add('show');
+}
+function holdSeekMove(l){
+  const {t0,d}=G.sk;scrubR=clamp(t0/d+(l.x-G.down.x)/l.w,0,1);const t=scrubR*d;
+  paintBar(t,d);badge.textContent=(t<t0?'−':'+')+fmtTime(Math.abs(t-t0));
+}
+function holdSeekEnd(cancel){
+  const {t0,d}=G.sk;G.sk=null;scrubbing=false;
+  track.classList.remove('drag');ctrl.classList.remove('seeking');badge.classList.remove('show');
+  if(cancel)paintBar(t0,d);else player.seekTo(scrubR*d,true);
+  scheduleHide();
+}
 gesture.addEventListener('pointerdown',e=>{
   if(!started)return;
   try{gesture.setPointerCapture(e.pointerId)}catch(_){}
   const l=local(e);G.down=l;G.drag=false;G.lp=false;G.dy=0;
   clearTimeout(G.lpT);
-  G.lpT=setTimeout(()=>{if(!G.down||player?.getPlayerState?.()!==1)return;G.lp=true;G.prevRate=player.getPlaybackRate();player.setPlaybackRate(2);hideCtrl();$('#badge').classList.add('show')},450);
+  G.lpT=setTimeout(()=>{
+    if(!G.down)return;
+    if(G.down.x<G.down.w/2){holdSeekStart();return}
+    if(player?.getPlayerState?.()!==1)return;
+    G.lp=true;G.prevRate=player.getPlaybackRate();player.setPlaybackRate(2);hideCtrl();badge.innerHTML='2배속으로 재생 중 '+I.ff;badge.classList.add('show');
+  },450);
 });
 gesture.addEventListener('pointermove',e=>{
-  if(!G.down)return;const l=local(e);const dx=l.x-G.down.x,dy=l.y-G.down.y;
+  if(!G.down)return;const l=local(e);
+  if(G.sk){holdSeekMove(l);return}
+  const dx=l.x-G.down.x,dy=l.y-G.down.y;
   if(!G.lp&&!G.drag&&Math.hypot(dx,dy)>10){clearTimeout(G.lpT);if(Math.abs(dy)>Math.abs(dx))G.drag=true}
   if(G.drag){G.dy=dy;if(mode==='open'&&dy>0){sheet.style.transition='none';sheet.style.transform=`translateY(${dy*0.9}px)`;sheet.style.opacity=String(1-Math.min(dy/600,.4))}}
 });
 function endGesture(e,cancel){
   clearTimeout(G.lpT);const d=G.down;G.down=null;if(!d)return;
-  if(G.lp){G.lp=false;try{player.setPlaybackRate(G.prevRate||1)}catch(_){}$('#badge').classList.remove('show');updateRate();return}
+  if(G.sk){holdSeekEnd(cancel);return}
+  if(G.lp){G.lp=false;try{player.setPlaybackRate(G.prevRate||1)}catch(_){}badge.classList.remove('show');updateRate();return}
   if(G.drag){
     G.drag=false;
     if(!cancel&&mode==='open'&&G.dy>80){minimize();return}
@@ -1329,6 +1379,7 @@ document.addEventListener('click',async e=>{
       case 'ch-more':return chView&&loadChannel(chView.id,true);
       case 'save-key':S.key=$('#keyIn').value.trim();save('key');toast(S.key?'API 키를 저장했어요.':'API 키를 지웠어요.');render();if(S.key)loadFeed(true);return;
       case 'add-subs':{const t=$('#subIn').value;if(!S.key){toast('API 키를 먼저 저장하세요.');return}$('#subIn').value='';return addSubs(t)}
+      case 'import-subs':{const t=$('#myChIn').value;if(!S.key){toast('API 키를 먼저 저장하세요.');return}return importSubs(t)}
       case 'unsub':{const s=subOf(d.ch);actionSheet(s?.title,[{label:'구독 취소',icon:I.trash,fn:()=>{dropSub(d.ch);render()}}]);return}
       case 'recent':searchQ=d.q;return doSearch(d.q);
       case 'del-recent':S.recent=S.recent.filter(x=>x!==d.q);save('recent');render();return;
