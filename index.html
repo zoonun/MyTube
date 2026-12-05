@@ -703,7 +703,8 @@ function settingsHTML(){
     <label class="tg"><span>두 번 탭 이동 시간</span><select data-set="seek">${[5,10,15,20,30].map(s=>`<option value="${s}" ${S.set.seek==s?'selected':''}>${s}초</option>`).join('')}</select></label></section>
   <section class="set"><h2>제스처</h2><ul class="gest">
     <li><b>두 번 탭 (좌우)</b><span>설정한 시간만큼 뒤로·앞으로, 계속 탭하면 누적</span></li>
-    <li><b>오른쪽 길게 누르기</b><span>누르는 동안 2배속</span></li>
+    <li><b>오른쪽 위 길게 누르기</b><span>누르는 동안 1.5배속</span></li>
+    <li><b>오른쪽 아래 길게 누르기</b><span>누르는 동안 2배속</span></li>
     <li><b>왼쪽 길게 누른 채 좌우로</b><span>재생 위치 이동, 손을 떼면 그 위치로</span></li>
     <li><b>위로 쓸기</b><span>전체화면</span></li>
     <li><b>아래로 쓸기</b><span>작게 보기, 전체화면 끄기</span></li>
@@ -1211,7 +1212,8 @@ gesture.addEventListener('pointerdown',e=>{
     if(!G.down)return;
     if(G.down.x<G.down.w/2){holdSeekStart();return}
     if(player?.getPlayerState?.()!==1)return;
-    G.lp=true;G.prevRate=player.getPlaybackRate();player.setPlaybackRate(2);hideCtrl();badge.innerHTML='2배속으로 재생 중 '+I.ff;badge.classList.add('show');
+    const rate=G.down.y<G.down.h/2?1.5:2;
+    G.lp=true;G.prevRate=player.getPlaybackRate();player.setPlaybackRate(rate);hideCtrl();badge.innerHTML=rate+'배속으로 재생 중 '+I.ff;badge.classList.add('show');
   },450);
 });
 gesture.addEventListener('pointermove',e=>{
